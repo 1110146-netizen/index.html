@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的世界風格遊戲</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDKs -->
+    <script type="module" src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"></script>
+    <script type="module" src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"></script>
+    <script type="module" src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"></script>
+    <!-- Tone.js for sounds -->
+    <script src="https://cdn.jsdelivr.net/npm/tone@14.7.58/build/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #2c3e50;
+            color: #ecf0f1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #game-container {
+            display: grid;
+            grid-template-columns: repeat(20, 30px);
+            grid-template-rows: repeat(20, 30px);
+            border: 2px solid #34495e;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            background-color: #34495e;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            cursor: default;
+            position: relative;
+        }
+        
+        #game-container.shovel-cursor { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23e67e22' d='M20 2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 11H5v-2h14v2zm0-4H5V5h14v4z'/%3E%3C/svg%3E") 12 12, auto; }
+        #game-container.pickaxe-cursor { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%2395a5a6' d='M20.71 7.04c.39-.39.39-1.02 0-1.41L18.37 3.29c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.54 3.54 1.41-1.41zm-1.89 1.18L12 15.04V18h2.96l6.86-6.86-3.54-3.54z'/%3E%3C/svg%3E") 12 12, auto; }
+        #game-container.axe-cursor { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23c0392b' d='M16 9.5l4-4-2-2-4 4V2H6.92L5 3.92V11H4v2h2v7c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2v-7h-4V9.5zm-2 0V11h-4V9.5z'/%3E%3C/svg%3E") 12 12, auto; }
+        #game-container.hand-cursor { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23f1c40f' d='M12 1c-4.97 0-9 4.03-9 9v11c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-2h2c1.1 0 2-.9 2-2V9c0-4.97-4.03-9-9-9z'/%3E%3C/svg%3E") 12 12, auto; }
+        #game-container.place-cursor { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'/%3E%3C/svg%3E") 12 12, auto; }
+        #game-container.bucket-cursor { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%233498db'%3E%3Cpath d='M17 5c-1.1 0-2 .9-2 2v2H9V7c0-1.1-.9-2-2-2S5 5.9 5 7v2H3v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V9h-2V7c0-1.1-.9-2-2-2zM7 9h10v2H7V9zm12 12H5V11h14v10z'/%3E%3C/svg%3E") 12 12, auto; }
+
+        .block {
+            width: 30px;
+            height: 30px;
+            box-sizing: border-box;
+            border: 1px solid rgba(0, 0, 0, 0.2);
+            position: relative;
+            transition: transform 0.1s ease, opacity 0.3s ease;
+        }
+
+        .block:hover {
+            transform: scale(1.1);
+        }
+
+        .sky { background-color: #7abaff; }
+        .cloud { background-color: #ecf0f1; }
+        .grass { background-color: #2ecc71; }
+        .dirt { background-color: #955428; }
+        .stone { background-color: #7f8c8d; }
+        .water { background-color: #3498db; }
+        .sand { background-color: #f1c40f; }
+        .tree-trunk { background-color: #7f5c35; }
+        .leaf { background-color: #27ae60; }
+
+        .block::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background-repeat: no-repeat;
+            background-size: cover;
+            opacity: 0;
+            transition: opacity 0.2s ease-in-out;
+        }
+        
+        .block.cracked-1::after {
+            opacity: 1;
+            background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+CiAgPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik0zIDJ2MjBsMjAtMjAiLz4KPC9zdmc+');
+            background-size: 100%;
+            background-position: center;
+        }
+        
+        .block.cracked-2::after {
+            opacity: 1;
+            background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+CiAgPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik01IDJoMTJ2MjBMMTIgMjAiLz4KPC9zdmc+');
+            background-size: 100%;
+            background-position: center;
+        }
+        
+        .block.cracked-3::after {
+            opacity: 1;
+            background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+CiAgPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik01IDJoMTR2MjBMMTAgMjAiLz4KPC9zdmc+');
+            background-size: 100%;
+            background-position: center;
+        }
+        
+        .block.removed {
+            opacity: 0;
+            transform: scale(0.5);
+        }
+        
+        .block.placed {
+            animation: popIn 0.3s ease-out;
+        }
+        
+        @keyframes popIn {
+            from {
+                transform: scale(0.5);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        #controls {
+            display: flex;
+            gap: 15px;
+        }
+
+        .tool-button, .inventory-button, #reset-button {
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tool-button:hover, .inventory-button:hover, #reset-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.4);
+        }
+
+        .tool-button.active, .inventory-button.active {
+            transform: scale(1.05);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5) inset;
+        }
+
+        .tool-button.shovel { background-color: #e67e22; }
+        .tool-button.pickaxe { background-color: #95a5a6; }
+        .tool-button.axe { background-color: #c0392b; }
+        .tool-button.hand { background-color: #f1c40f; }
+        .tool-button.bucket { background-color: #3498db; }
+        #reset-button { background-color: #e74c3c; }
+
+        .inventory-button {
+            background-color: #2980b9;
+            padding: 5px 10px;
+        }
+        
+        .inventory-button:disabled {
+            background-color: #7f8c8d;
+            cursor: not-allowed;
+        }
+
+        .inventory-item {
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+            margin-right: 5px;
+        }
+        .inventory-item.dirt { background-color: #955428; }
+        .inventory-item.stone { background-color: #7f8c8d; }
+        .inventory-item.treeTrunk { background-color: #7f5c35; }
+        .inventory-item.leaf { background-color: #27ae60; }
+        .inventory-item.sand { background-color: #f1c40f; }
+        .inventory-item.waterBucket { background-color: #3498db; }
+        
+        /* 訊息彈窗樣式 */
+        .modal {
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(5px);
+        }
+
+        .modal-content {
+            background-color: #34495e;
+            padding: 25px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            max-width: 90%;
+            border: 2px solid #5d6d7e;
+        }
+        
+        .modal-content h2 {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        
+        .modal-content p {
+            margin-bottom: 10px;
+        }
+
+        .modal-buttons {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+        
+        .modal-button {
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            transition: background-color 0.2s;
+        }
+
+        .modal-button.confirm { background-color: #2ecc71; color: white; }
+        .modal-button.cancel { background-color: #e74c3c; color: white; }
+        
+        .hidden {
+            display: none;
+        }
+
+        /* 遊戲說明 */
+        #instructions {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: #34495e;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.8);
+            z-index: 2000;
+            text-align: center;
+            max-width: 90%;
+            border: 2px solid #5d6d7e;
+        }
+        #instructions h2 {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        #instructions p {
+            margin-bottom: 10px;
+        }
+        #instructions button {
+            background-color: #2ecc71;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        #instructions button:hover {
+            background-color: #27ae60;
+        }
+
+        .user-id-text {
+            font-size: 0.75rem;
+            color: #bdc3c7;
+            margin-top: 10px;
+            word-break: break-all;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #2c3e50;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+            transition: opacity 0.5s ease;
+        }
+        .loader {
+            border: 8px solid #f3f3f3;
+            border-top: 8px solid #3498db;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col items-center justify-center min-h-screen p-4">
+
+    <!-- 載入中畫面 -->
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="loader"></div>
+        <p class="mt-4 text-xl">載入中...</p>
+    </div>
+
+    <h1 class="text-4xl font-bold mb-4">我的世界風格遊戲</h1>
+
+    <!-- 遊戲說明 -->
+    <div id="instructions" class="hidden">
+        <h2>如何遊玩</h2>
+        <p>點擊下方按鈕來切換工具。用正確的工具點擊方塊，就可以將它移除並收集到庫存中。</p>
+        <p>現在方塊有耐久度！多點擊幾次才能完全移除它們。</p>
+        <p>點擊庫存中的方塊，再點擊遊戲世界就可以放置它。</p>
+        <p>點擊「重置世界」可以重新生成遊戲世界。</p>
+        <p>你的遊戲進度現在會自動儲存。</p>
+        <button onclick="hideInstructions()">開始遊戲</button>
+    </div>
+
+    <!-- 訊息/確認彈窗 -->
+    <div id="modal-container" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="modal-title"></h2>
+            <p id="modal-message"></p>
+            <div id="modal-buttons" class="modal-buttons"></div>
+        </div>
+    </div>
+
+    <div id="game-container"></div>
+    <div class="user-id-text">使用者 ID: <span id="user-id">讀取中...</span></div>
+
+    <div class="flex flex-col md:flex-row items-center justify-center mt-4 gap-4">
+        <div id="controls" class="flex flex-wrap justify-center gap-2">
+            <button class="tool-button hand active" data-tool="hand">手</button>
+            <button class="tool-button shovel" data-tool="shovel">鏟子</button>
+            <button class="tool-button pickaxe" data-tool="pickaxe">鎬子</button>
+            <button class="tool-button axe" data-tool="axe">斧頭</button>
+            <button class="tool-button bucket" data-tool="bucket">水桶</button>
+        </div>
+        <div id="inventory" class="flex flex-wrap justify-center gap-2 mt-4 md:mt-0">
+            <!-- 庫存按鈕會在這裡動態生成 -->
+        </div>
+    </div>
+    <button id="reset-button" class="mt-4">重置世界</button>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    
+    setLogLevel('debug');
+
+    // Tone.js Sounds Setup
+    const mineSound = new Tone.MembraneSynth().toDestination();
+    const placeSound = new Tone.MetalSynth().toDestination();
+    let isAudioContextStarted = false;
+
+    // Start audio context on first user interaction
+    document.body.addEventListener('mousedown', () => {
+        if (!isAudioContextStarted) {
+            Tone.start();
+            isAudioContextStarted = true;
+        }
+    });
+
+    const ROWS = 20;
+    const COLS = 20;
+    const gameContainer = document.getElementById('game-container');
+    const controls = document.getElementById('controls');
+    const inventoryContainer = document.getElementById('inventory');
+    const resetButton = document.getElementById('reset-button');
+    const instructionsBox = document.getElementById('instructions');
+    const userIdDisplay = document.getElementById('user-id');
+    const loadingOverlay = document.getElementById('loading-overlay');
+    const modalContainer = document.getElementById('modal-container');
+    const modalTitle = document.getElementById('modal-title');
+    const modalMessage = document.getElementById('modal-message');
+    const modalButtons = document.getElementById('modal-buttons');
+
+    // Firebase Init
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+    let db, auth, userId;
+    
+    // 遊戲狀態變數
+    let currentTool = 'hand';
+    let inventory = {
+        dirt: 0,
+        stone: 0,
+        treeTrunk: 0,
+        leaf: 0,
+        sand: 0,
+        waterBucket: 0 
+    };
+    let worldGrid = [];
+    let miningProgress = {}; // 新增：追蹤方塊的挖掘進度
+    let gameLoopIntervalId = null;
+
+    // 區塊類型、工具傷害和對應的工具
+    const blockTypes = {
+        sky: { color: 'sky', removable: true, tool: 'any', canFall: true, canSpread: true, durability: 0 },
+        cloud: { color: 'cloud', removable: true, tool: 'any', canFall: true, canSpread: true, durability: 0 },
+        grass: { color: 'grass', removable: true, tool: 'shovel', item: 'dirt', solid: true, durability: 3 },
+        dirt: { color: 'dirt', removable: true, tool: 'shovel', item: 'dirt', solid: true, durability: 3 },
+        stone: { color: 'stone', removable: true, tool: 'pickaxe', item: 'stone', solid: true, durability: 5 },
+        water: { color: 'water', removable: true, tool: 'bucket', item: 'waterBucket', canSpread: true, solid: false, durability: 1 },
+        sand: { color: 'sand', removable: true, tool: 'shovel', item: 'sand', canFall: true, solid: true, durability: 2 },
+        treeTrunk: { color: 'tree-trunk', removable: true, tool: 'axe', item: 'treeTrunk', solid: true, durability: 4 },
+        leaf: { color: 'leaf', removable: true, tool: 'axe', item: 'leaf', solid: true, durability: 1 }
+    };
+    
+    const toolDamage = {
+        hand: {
+            grass: 1, dirt: 1, stone: 1, sand: 1, treeTrunk: 1, leaf: 1, water: 1
+        },
+        shovel: {
+            grass: 3, dirt: 3, sand: 3, water: 1
+        },
+        pickaxe: {
+            stone: 5, dirt: 1, grass: 1, sand: 1
+        },
+        axe: {
+            treeTrunk: 4, leaf: 4, grass: 1
+        },
+        bucket: {
+            water: 10 // 水桶可以立即移除水
+        }
+    };
+
+
+    // 遊戲主循環
+    function gameLoop() {
+        let worldChanged = false;
+        const newWorldGrid = JSON.parse(JSON.stringify(worldGrid)); // 複製一份世界，避免迭代時改變陣列
+
+        // 處理物理效果
+        for (let i = ROWS - 2; i >= 0; i--) {
+            for (let j = 0; j < COLS; j++) {
+                const blockType = worldGrid[i][j];
+                const blockBelowType = worldGrid[i + 1][j];
+
+                // 沙子下落
+                if (blockType === 'sand' && (blockBelowType === 'sky' || blockBelowType === 'water')) {
+                    newWorldGrid[i][j] = blockBelowType;
+                    newWorldGrid[i + 1][j] = 'sand';
+                    worldChanged = true;
+                }
+            }
+        }
+
+        // 處理水流
+        for (let i = 0; i < ROWS; i++) {
+            for (let j = 0; j < COLS; j++) {
+                if (worldGrid[i][j] === 'water') {
+                    // 下方擴散
+                    if (i + 1 < ROWS && newWorldGrid[i + 1][j] === 'sky') {
+                        newWorldGrid[i + 1][j] = 'water';
+                        worldChanged = true;
+                    }
+                    // 左側擴散
+                    if (j - 1 >= 0 && newWorldGrid[i][j - 1] === 'sky') {
+                        newWorldGrid[i][j - 1] = 'water';
+                        worldChanged = true;
+                    }
+                    // 右側擴散
+                    if (j + 1 < COLS && newWorldGrid[i][j + 1] === 'sky') {
+                        newWorldGrid[i][j + 1] = 'water';
+                        worldChanged = true;
+                    }
+                }
+            }
+        }
+
+        if (worldChanged) {
+            worldGrid = newWorldGrid;
+            renderWorld();
+        }
+    }
+    
+    // 顯示自定義訊息彈窗
+    function showModal(title, message, isConfirm = false) {
+        modalTitle.textContent = title;
+        modalMessage.textContent = message;
+        modalButtons.innerHTML = '';
+
+        if (isConfirm) {
+            return new Promise((resolve) => {
+                const confirmButton = document.createElement('button');
+                confirmButton.textContent = '確認';
+                confirmButton.classList.add('modal-button', 'confirm');
+                confirmButton.onclick = () => {
+                    modalContainer.classList.add('hidden');
+                    resolve(true);
+                };
+
+                const cancelButton = document.createElement('button');
+                cancelButton.textContent = '取消';
+                cancelButton.classList.add('modal-button', 'cancel');
+                cancelButton.onclick = () => {
+                    modalContainer.classList.add('hidden');
+                    resolve(false);
+                };
+
+                modalButtons.appendChild(confirmButton);
+                modalButtons.appendChild(cancelButton);
+                modalContainer.classList.remove('hidden');
+            });
+        } else {
+            const okButton = document.createElement('button');
+            okButton.textContent = '確認';
+            okButton.classList.add('modal-button', 'confirm');
+            okButton.onclick = () => modalContainer.classList.add('hidden');
+            modalButtons.appendChild(okButton);
+            modalContainer.classList.remove('hidden');
+        }
+    }
+
+    // 隱藏說明視窗
+    function hideInstructions() {
+        instructionsBox.classList.add('hidden');
+        // 開始遊戲循環
+        if (!gameLoopIntervalId) {
+            gameLoopIntervalId = setInterval(gameLoop, 250);
+        }
+    }
+
+    // 將遊戲狀態儲存到 Firestore
+    async function saveGameState() {
+        if (!userId) return;
+        const gameDocRef = doc(db, 'artifacts', appId, 'users', userId, 'game-state', 'current');
+        try {
+            await setDoc(gameDocRef, {
+                worldGrid: JSON.stringify(worldGrid), // 將陣列轉為字串
+                inventory: inventory,
+                timestamp: new Date()
+            });
+            console.log('遊戲進度已儲存！');
+        } catch (error) {
+            console.error('儲存遊戲進度失敗:', error);
+        }
+    }
+
+    // 從 Firestore 載入遊戲狀態
+    async function loadGameState() {
+        if (!userId) return false;
+        const gameDocRef = doc(db, 'artifacts', appId, 'users', userId, 'game-state', 'current');
+        try {
+            const gameDoc = await getDoc(gameDocRef);
+            if (gameDoc.exists()) {
+                const data = gameDoc.data();
+                worldGrid = JSON.parse(data.worldGrid);
+                inventory = data.inventory;
+                console.log('遊戲進度已載入！');
+                return true;
+            } else {
+                console.log('找不到已儲存的遊戲進度，將生成新世界。');
+                return false;
+            }
+        } catch (error) {
+            console.error('載入遊戲進度失敗:', error);
+            return false;
+        }
+    }
+
+    // 生成遊戲世界
+    function generateWorld() {
+        worldGrid = [];
+        let groundLevel = 12;
+        for (let i = 0; i < ROWS; i++) {
+            let row = [];
+            for (let j = 0; j < COLS; j++) {
+                let blockType = 'sky';
+                if (i === groundLevel) {
+                    blockType = 'grass';
+                } else if (i > groundLevel && i <= groundLevel + 3) {
+                    blockType = 'dirt';
+                } else if (i > groundLevel + 3) {
+                    blockType = 'stone';
+                }
+                
+                // 創建水方塊
+                if (j >= 4 && j <= 7 && i === 12) {
+                    blockType = (j === 5 || j === 6) ? 'water' : 'sand';
+                }
+
+                row.push(blockType);
+            }
+            worldGrid.push(row);
+            
+            if (i >= 12) {
+                const change = Math.floor(Math.random() * 3) - 1;
+                groundLevel += change;
+                if (groundLevel < 10) groundLevel = 10;
+                if (groundLevel > 18) groundLevel = 18;
+            }
+        }
+
+        // 隨機生成樹木和雲
+        for (let i = 0; i < ROWS; i++) {
+            for (let j = 0; j < COLS; j++) {
+                if (i < 3 && Math.random() < 0.1) {
+                    worldGrid[i][j] = 'cloud';
+                }
+                if (i > 0 && worldGrid[i][j] === 'grass' && Math.random() < 0.05) {
+                    for (let k = 1; k <= 3; k++) {
+                        if (i - k >= 0) {
+                             worldGrid[i-k][j] = 'treeTrunk';
+                        }
+                    }
+                    for (let y = i - 4; y >= i - 6; y--) {
+                        for (let x = j - 2; x <= j + 2; x++) {
+                            if (y >= 0 && x >= 0 && x < COLS && worldGrid[y][x] === 'sky') {
+                                if (Math.random() < 0.8) {
+                                    worldGrid[y][x] = 'leaf';
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 渲染世界
+    function renderWorld() {
+        gameContainer.innerHTML = '';
+        for (let i = 0; i < ROWS; i++) {
+            for (let j = 0; j < COLS; j++) {
+                const block = document.createElement('div');
+                block.classList.add('block', blockTypes[worldGrid[i][j]].color);
+                block.dataset.row = i;
+                block.dataset.col = j;
+                gameContainer.appendChild(block);
+            }
+        }
+        addBlockListeners();
+    }
+
+    // 渲染庫存
+    function renderInventory() {
+        inventoryContainer.innerHTML = '';
+        for (const item in inventory) {
+            if (inventory[item] > 0) {
+                const button = document.createElement('button');
+                button.classList.add('inventory-button');
+                button.dataset.item = item;
+                
+                const itemIcon = document.createElement('div');
+                itemIcon.classList.add('inventory-item', item);
+                
+                const itemText = document.createElement('span');
+                itemText.textContent = `${item} (${inventory[item]})`;
+
+                button.appendChild(itemIcon);
+                button.appendChild(itemText);
+
+                button.addEventListener('click', () => {
+                    currentTool = 'place';
+                    updateToolSelection(button);
+                });
+                inventoryContainer.appendChild(button);
+            }
+        }
+    }
+
+    // 更新工具選取狀態和滑鼠游標
+    function updateToolSelection(selectedButton) {
+        document.querySelectorAll('.tool-button').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.inventory-button').forEach(btn => btn.classList.remove('active'));
+        if (selectedButton) {
+            selectedButton.classList.add('active');
+            const tool = selectedButton.dataset.tool;
+            const item = selectedButton.dataset.item;
+            gameContainer.className = '';
+            gameContainer.classList.add('grid', 'grid-cols-20', 'grid-rows-20', 'border-2', 'border-gray-700', 'shadow-xl', 'rounded-xl', 'mb-5');
+            if (tool) {
+                gameContainer.classList.add(`${tool}-cursor`);
+            } else if (item) {
+                gameContainer.classList.add('place-cursor');
+            }
+        } else {
+            gameContainer.className = '';
+            gameContainer.classList.add('grid', 'grid-cols-20', 'grid-rows-20', 'border-2', 'border-gray-700', 'shadow-xl', 'rounded-xl', 'mb-5');
+        }
+    }
+
+    // 新增區塊點擊事件監聽器
+    function addBlockListeners() {
+        document.querySelectorAll('.block').forEach(block => {
+            block.addEventListener('mousedown', handleBlockClick);
+        });
+    }
+
+    // 處理區塊點擊事件
+    function handleBlockClick(event) {
+        const block = event.target;
+        const row = parseInt(block.dataset.row);
+        const col = parseInt(block.dataset.col);
+        const blockType = worldGrid[row][col];
+        const blockKey = `${row}-${col}`;
+        const { removable, tool, item, durability } = blockTypes[blockType];
+
+        // 放置方塊邏輯
+        if (currentTool === 'place') {
+            const selectedItem = document.querySelector('.inventory-button.active');
+            if (selectedItem) {
+                const selectedItemType = selectedItem.dataset.item;
+                if (inventory[selectedItemType] > 0) {
+                    if (removable) {
+                        // 如果要放置水，只允許在「天空」或「雲」方塊上放置
+                        if (selectedItemType === 'waterBucket' && (blockType !== 'sky' && blockType !== 'cloud')) {
+                            showModal("警告", "水只能放在空的方塊上！");
+                            return;
+                        }
+
+                        // 將物品放置到世界中
+                        worldGrid[row][col] = (selectedItemType === 'waterBucket') ? 'water' : selectedItemType;
+                        inventory[selectedItemType]--;
+                        renderWorld();
+                        renderInventory();
+                        placeSound.triggerAttackRelease('C4', '8n');
+                        saveGameState();
+                    } else {
+                        showModal("警告", "這個方塊不能被替換！");
+                    }
+                } else {
+                    showModal("警告", "你的庫存裡沒有這個物品了！");
+                }
+            } else {
+                showModal("提示", "請先從庫存中選擇一個物品！");
+            }
+        } else {
+            // 移除方塊邏輯
+            if (removable) {
+                // 如果是水方塊，需要用「水桶」工具
+                if (blockType === 'water' && currentTool !== 'bucket') {
+                    showModal("警告", "需要使用水桶才能移除水！");
+                    return;
+                }
+
+                // 檢查工具是否與方塊相容
+                const damage = (toolDamage[currentTool] && toolDamage[currentTool][blockType]) ? toolDamage[currentTool][blockType] : 1;
+
+                // 初始化或更新挖掘進度
+                if (!miningProgress[blockKey]) {
+                    miningProgress[blockKey] = { currentDurability: durability, lastTool: currentTool };
+                }
+
+                // 如果更換了工具，重置進度
+                if (miningProgress[blockKey].lastTool !== currentTool) {
+                    miningProgress[blockKey] = { currentDurability: durability, lastTool: currentTool };
+                }
+
+                miningProgress[blockKey].currentDurability -= damage;
+                updateCrackingEffect(block, miningProgress[blockKey].currentDurability, durability);
+                
+                // 檢查方塊是否被破壞
+                if (miningProgress[blockKey].currentDurability <= 0) {
+                    block.classList.add('removed');
+                    setTimeout(() => {
+                        // 移除方塊，並將其替換為天空
+                        worldGrid[row][col] = 'sky';
+                        if (item) {
+                            inventory[item]++;
+                        }
+                        renderWorld();
+                        renderInventory();
+                        mineSound.triggerAttackRelease('C3', '8n');
+                        delete miningProgress[blockKey]; // 移除進度
+                        saveGameState();
+                    }, 300);
+                }
+            } else {
+                showModal("警告", "這個方塊無法被移除！");
+            }
+        }
+    }
+
+    // 更新方塊的裂痕效果
+    function updateCrackingEffect(blockElement, currentDurability, maxDurability) {
+        const percentage = (currentDurability / maxDurability) * 100;
+        blockElement.className = blockElement.className.replace(/cracked-\d/, ''); // 移除舊的裂痕類別
+
+        if (percentage > 66) {
+            // 沒有裂痕或輕微裂痕
+        } else if (percentage > 33) {
+            blockElement.classList.add('cracked-1');
+        } else if (percentage > 0) {
+            blockElement.classList.add('cracked-2');
+        } else {
+            blockElement.classList.add('cracked-3');
+        }
+    }
+
+    // 工具按鈕事件監聽器
+    controls.addEventListener('click', (event) => {
+        const button = event.target.closest('.tool-button');
+        if (button) {
+            currentTool = button.dataset.tool;
+            updateToolSelection(button);
+        }
+    });
+
+    // 重置世界
+    resetButton.addEventListener('click', async () => {
+        const confirmed = await showModal("確認重置", "確定要重置世界嗎？這將會清除你所有的進度。", true);
+        if (confirmed) {
+            inventory = { dirt: 0, stone: 0, treeTrunk: 0, leaf: 0, sand: 0, waterBucket: 0 };
+            currentTool = 'hand';
+            generateWorld();
+            renderWorld();
+            renderInventory();
+            document.querySelector('.tool-button.hand').classList.add('active');
+            gameContainer.className = '';
+            gameContainer.classList.add('grid', 'grid-cols-20', 'grid-rows-20', 'border-2', 'border-gray-700', 'shadow-xl', 'rounded-xl', 'mb-5', 'hand-cursor');
+            
+            // 清除 Firestore 中的資料
+            if (userId) {
+                const gameDocRef = doc(db, 'artifacts', appId, 'users', userId, 'game-state', 'current');
+                await deleteDoc(gameDocRef);
+                console.log('遊戲進度已清除。');
+            }
+        }
+    });
+
+    // 初始化遊戲
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    userIdDisplay.textContent = userId;
+                    const hasSavedState = await loadGameState();
+                    if (!hasSavedState) {
+                        generateWorld();
+                    }
+                    renderWorld();
+                    renderInventory();
+                    gameContainer.classList.add('hand-cursor');
+                    loadingOverlay.classList.add('hidden');
+                    instructionsBox.classList.remove('hidden');
+
+                    // 確保遊戲循環只啟動一次
+                    if (!gameLoopIntervalId) {
+                        gameLoopIntervalId = setInterval(gameLoop, 250);
+                    }
+                } else {
+                    console.log("用戶未登入，將以匿名方式登入。");
+                    const token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                    if (token) {
+                        await signInWithCustomToken(auth, token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                }
+            });
+        } catch (error) {
+            loadingOverlay.classList.add('hidden');
+            showModal("錯誤", "無法初始化遊戲。請檢查您的網路連線。");
+            console.error("Firebase初始化失敗:", error);
+        }
+    });
+    
+    window.hideInstructions = hideInstructions;
+</script>
+
+</body>
+</html>
